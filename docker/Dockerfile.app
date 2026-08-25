@@ -30,14 +30,22 @@ RUN mkdir -p /out \
 
 FROM eclipse-temurin:8-jre-jammy AS runtime
 WORKDIR /app
+ARG TARGETARCH
 
 # Pin the exact BLAST+ version the old Docker-sidecar shim used
 # (ncbi/blast:2.16.0) instead of `apt install ncbi-blast+`, which on
 # Debian/Ubuntu resolves to 2.12.0 - four releases behind, and this feeds a
 # science-facing feature where version drift can change results.
+# NCBI publishes separate tarballs per arch (x64 vs aarch64); TARGETARCH is
+# set automatically by BuildKit to match the platform being built.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 ca-certificates curl \
-    && curl -fsSL https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/2.16.0/ncbi-blast-2.16.0+-x64-linux.tar.gz \
+    && case "$TARGETARCH" in \
+         amd64) BLAST_ARCH=x64 ;; \
+         arm64) BLAST_ARCH=aarch64 ;; \
+         *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/2.16.0/ncbi-blast-2.16.0+-${BLAST_ARCH}-linux.tar.gz \
        -o /tmp/blast.tar.gz \
     && tar -xzf /tmp/blast.tar.gz -C /tmp \
     && cp /tmp/ncbi-blast-2.16.0+/bin/blastp /usr/local/bin/blastp \
