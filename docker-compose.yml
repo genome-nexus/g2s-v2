@@ -101,6 +101,10 @@ services:
     command: ["java", "-Xmx4096m", "-jar", "/app/pdb-alignment-web.jar"]
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/pdb_2026?useSSL=false
+      # Serve HTTPS with the self-signed cert baked into the image. Without
+      # this profile the app serves plain HTTP on 8080 (for use behind a
+      # TLS-terminating proxy / Kubernetes ingress).
+      SPRING_PROFILES_ACTIVE: https
     depends_on:
       mysql:
         condition: service_healthy

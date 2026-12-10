@@ -38,6 +38,9 @@ This brings up, in order:
   pinned BLAST+ 2.16.0 `blastp` binary the "search by protein sequence"
   feature needs. This is the only one of the three Java services actually
   used by cbioportal-frontend/Genome Nexus today.
+  Compose runs it with `SPRING_PROFILES_ACTIVE=https`. Without that
+  profile it serves plain HTTP on :8080 and expects TLS to be terminated in
+  front of it (reverse proxy or Kubernetes ingress).
 
 Not started by default:
 - `pdb-alignment-api` (:8081) and `pdb` (:8082) — not currently used by
