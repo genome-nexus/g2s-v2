@@ -1,6 +1,8 @@
 package org.cbioportal.pdb_annotation.scripts;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -47,51 +49,50 @@ public class PdbScriptsPipelineRunCommand {
 
     /**
      * main steps of init pipeline
+     *
+     * Each call works in its own freshly created directory under uploaddir, so
+     * concurrent requests can never read or delete each other's query or
+     * result files. Previously every request shared one result file
+     * (uploaddir + "pdb_seqres.xml") and named its query file after the
+     * client IP (or "null" for API calls), which mixed up results whenever two
+     * searches overlapped - e.g. many users behind one proxy/ingress.
      */
     public List<InputAlignment> runCommand(InputSequence inputsequence) {
 
         CommandProcessUtil cu = new CommandProcessUtil();
-        ReadConfig rc = ReadConfig.getInstance();
+        ReadConfig.getInstance();
         this.db = new BlastDataBase(ReadConfig.pdbSeqresFastaFile);
 
-        ArrayList<String> paralist = new ArrayList<String>();
-
-        webInput2File(inputsequence);
-
-        // blastp input genes against pdb
-        paralist = new ArrayList<String>();
-        paralist.add(ReadConfig.uploaddir + inputsequence.getId() + ".fasta");
-        paralist.add(ReadConfig.uploaddir + this.db.resultfileName);
-        paralist.add(ReadConfig.workspace + this.db.dbName);
-        cu.runCommand("blastp", paralist, inputsequence);
-
-        // parse results and output results
-        List<InputAlignment> outresults = parseblastresultsSingle(ReadConfig.uploaddir);
-
-        // Clean Up
-
-        paralist = new ArrayList<String>();
-        paralist.add(ReadConfig.uploaddir + inputsequence.getId() + ".fasta");
-        cu.runCommand("rm", paralist, inputsequence);
-
-        paralist = new ArrayList<String>();
-        paralist.add(ReadConfig.uploaddir + this.db.resultfileName);
-        cu.runCommand("rm", paralist, inputsequence);
-
-        return outresults;
-    }
-
-    /**
-     * 
-     * @param inputsequence
-     * @return
-     */
-    public void webInput2File(InputSequence inputsequence) {
+        File requestDir = null;
         try {
-            FileUtils.writeStringToFile(new File(ReadConfig.uploaddir + inputsequence.getId() + ".fasta"),
-                    inputsequence.getSequence());
-        } catch (Exception ex) {
-            ex.printStackTrace();
+            File uploadRoot = new File(ReadConfig.uploaddir);
+            uploadRoot.mkdirs();
+            requestDir = Files.createTempDirectory(uploadRoot.toPath(), "blast-").toFile();
+
+            File queryFile = new File(requestDir, "query.fasta");
+            File resultFile = new File(requestDir, this.db.resultfileName);
+            FileUtils.writeStringToFile(queryFile, inputsequence.getSequence());
+
+            // blastp input genes against pdb
+            ArrayList<String> paralist = new ArrayList<String>();
+            paralist.add(queryFile.getPath());
+            paralist.add(resultFile.getPath());
+            paralist.add(ReadConfig.workspace + this.db.dbName);
+            int returnCode = cu.runCommand("blastp", paralist, inputsequence);
+            if (returnCode != 0) {
+                log.error("[BLAST] blastp exited with code " + returnCode + ", returning no alignments");
+                return new ArrayList<InputAlignment>();
+            }
+
+            // parse results and output results
+            return parseblastresultsSingle(resultFile);
+        } catch (IOException ex) {
+            log.error("[BLAST] Could not prepare BLAST working files: " + ex.getMessage());
+            throw new RuntimeException("[BLAST] Could not prepare BLAST working files", ex);
+        } finally {
+            if (requestDir != null) {
+                FileUtils.deleteQuietly(requestDir);
+            }
         }
     }
 
@@ -101,7 +102,7 @@ public class PdbScriptsPipelineRunCommand {
      * 
      * @return List<BlastResult>
      */
-    public List<InputAlignment> parseblastresultsSingle(String currentDir) {
+    public List<InputAlignment> parseblastresultsSingle(File blastresults) {
         System.setProperty("javax.xml.accessExternalDTD", "all");
         System.setProperty("http.agent", HTTP_AGENT_PROPERTY_VALUE); // http.agent
         // is
@@ -113,7 +114,6 @@ public class PdbScriptsPipelineRunCommand {
         List<InputAlignment> results = new ArrayList<InputAlignment>();
         try {
             log.info("[BLAST] Read blast results from xml file...");
-            File blastresults = new File(currentDir + this.db.resultfileName);
             JAXBContext jc = JAXBContext.newInstance("org.cbioportal.pdb_annotation.util.blast");
             Unmarshaller u = jc.createUnmarshaller();
             u.setSchema(null);
