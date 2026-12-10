@@ -32,6 +32,8 @@ public class ReadConfig {
     public static String gnApiEnsemblUrl;
     public static String gnApiGnUrl;
     public static String gnApiGnSNPUrl;
+    // Max wall-clock time for one blastp run before it is killed.
+    public static long blastTimeoutSeconds = 300;
 
     public static boolean isPositiveInteger(String str) {
         return str.matches("\\d+"); // match a number with positive integer.
@@ -84,6 +86,10 @@ public class ReadConfig {
             ReadConfig.gnApiEnsemblUrl = prop.getProperty("gn.api.ensembl.url").trim();
             ReadConfig.gnApiGnUrl = prop.getProperty("gn.api.genomenexus.url").trim();
             ReadConfig.gnApiGnSNPUrl = prop.getProperty("gn.api.genomenexus.dbsnp.url").trim();
+            String timeout = prop.getProperty("blast_timeout_seconds");
+            if (timeout != null && isPositiveInteger(timeout.trim())) {
+                ReadConfig.blastTimeoutSeconds = Long.parseLong(timeout.trim());
+            }
 
         } catch (Exception ex) {
             log.error("[CONFIG] Error in Reading application.properties");
@@ -95,7 +101,7 @@ public class ReadConfig {
      * Get and set Methods
      */
 
-    public static ReadConfig getInstance() {
+    public static synchronized ReadConfig getInstance() {
         if (rcObj == null) {
             rcObj = new ReadConfig();
         }

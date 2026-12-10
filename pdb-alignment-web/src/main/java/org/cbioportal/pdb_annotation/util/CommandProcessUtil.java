@@ -1,9 +1,9 @@
 package org.cbioportal.pdb_annotation.util;
 
 import java.io.File;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.apache.commons.io.FileUtils;
 import org.apache.log4j.Logger;
 import org.cbioportal.pdb_annotation.web.models.InputSequence;
@@ -18,28 +18,21 @@ public class CommandProcessUtil {
     final static Logger log = Logger.getLogger(CommandProcessUtil.class);
 
     /**
-     * output process Errors from process
-     *
-     * @param process
+     * Log a failed process's stderr, which was redirected to errorFile.
      */
-    private void outputProcessError(Process process, int shellReturnCode, String commandName) {
+    private void outputProcessError(File errorFile, int shellReturnCode, String commandName) {
+        if (shellReturnCode == 0) {
+            return;
+        }
+        String errorInfo = "";
         try {
-            if (shellReturnCode != 0) {
-                log.error("[Process] Process Error in " + commandName + ":" + process.toString());
-                String errorInfo = "";
-                InputStream error = process.getErrorStream();
-                boolean done = false;
-                while (!done) {
-                    int buf = error.read();
-                    if (buf == -1)
-                        break;
-                    errorInfo = errorInfo + (char) buf;
-                }
-                log.error("[Process] Error: " + errorInfo);
+            if (errorFile.exists()) {
+                errorInfo = FileUtils.readFileToString(errorFile);
             }
         } catch (Exception ex) {
-            ex.printStackTrace();
+            errorInfo = "(could not read stderr: " + ex.getMessage() + ")";
         }
+        log.error("[Process] Process Error in " + commandName + " (exit " + shellReturnCode + "): " + errorInfo);
     }
 
     /**
@@ -133,10 +126,21 @@ public class CommandProcessUtil {
                 log.error("[SHELL] Command " + commandName + " does not support now");
                 break;
             }
+            // Send stderr to a file next to the output instead of an unread
+            // pipe: a process that writes more than the OS pipe buffer to an
+            // unread stderr blocks forever. stdout is unused (-out file).
+            File errorFile = new File(paralist.get(1) + ".stderr");
+            pb.redirectErrorStream(true);
+            pb.redirectOutput(errorFile);
             Process pc = pb.start();
-            pc.waitFor();
+            long timeoutSeconds = ReadConfig.blastTimeoutSeconds;
+            if (!pc.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                pc.destroyForcibly();
+                log.error("[SHELL] Command " + commandName + " timed out after " + timeoutSeconds + "s, killed");
+                return -1;
+            }
             shellReturnCode = pc.exitValue();
-            outputProcessError(pc, shellReturnCode, commandName);
+            outputProcessError(errorFile, shellReturnCode, commandName);
             log.info("[SHELL] Command " + commandName + " completed");
         } catch (RuntimeException ex) {
             throw ex;
