@@ -67,28 +67,70 @@ public class ReadConfig {
                 prop.load(localStream);
             }
 
-            // Set all constants
-            ReadConfig.blastp = prop.getProperty("blastp").trim();
-            ReadConfig.workspace = prop.getProperty("workspace").trim();
-            ReadConfig.uploaddir = prop.getProperty("uploaddir").trim();
-            ReadConfig.pdbSeqresFastaFile = prop.getProperty("pdb_seqres_fasta_file").trim();
-            ReadConfig.blastParaThreads = prop.getProperty("blast_para_threads").trim();
-            ReadConfig.blastEvalue = prop.getProperty("blast_evalue").trim();
-            ReadConfig.blastWordsize = prop.getProperty("blast_wordsize").trim();
-            ReadConfig.blastGapopen = prop.getProperty("blast_gapopen").trim();
-            ReadConfig.blastGapextend = prop.getProperty("blast_gapextend").trim();
-            ReadConfig.blastMatrix = prop.getProperty("blast_matrix").trim();
-            ReadConfig.blastComp = prop.getProperty("blast_compbasedstats").trim();
-            ReadConfig.blastThreshold = prop.getProperty("blast_threshold").trim();
-            ReadConfig.blastWindowsize = prop.getProperty("blast_windowsize").trim();
-            ReadConfig.gnApiEnsemblUrl = prop.getProperty("gn.api.ensembl.url").trim();
-            ReadConfig.gnApiGnUrl = prop.getProperty("gn.api.genomenexus.url").trim();
-            ReadConfig.gnApiGnSNPUrl = prop.getProperty("gn.api.genomenexus.dbsnp.url").trim();
+            // Set all constants. Each can be overridden at runtime without
+            // rebuilding the jar - see lookup().
+            ReadConfig.blastp = lookup(prop, "blastp");
+            ReadConfig.workspace = lookup(prop, "workspace");
+            ReadConfig.uploaddir = lookup(prop, "uploaddir");
+            ReadConfig.pdbSeqresFastaFile = lookup(prop, "pdb_seqres_fasta_file");
+            ReadConfig.blastParaThreads = lookup(prop, "blast_para_threads");
+            ReadConfig.blastEvalue = lookup(prop, "blast_evalue");
+            ReadConfig.blastWordsize = lookup(prop, "blast_wordsize");
+            ReadConfig.blastGapopen = lookup(prop, "blast_gapopen");
+            ReadConfig.blastGapextend = lookup(prop, "blast_gapextend");
+            ReadConfig.blastMatrix = lookup(prop, "blast_matrix");
+            ReadConfig.blastComp = lookup(prop, "blast_compbasedstats");
+            ReadConfig.blastThreshold = lookup(prop, "blast_threshold");
+            ReadConfig.blastWindowsize = lookup(prop, "blast_windowsize");
+            ReadConfig.gnApiEnsemblUrl = lookup(prop, "gn.api.ensembl.url");
+            ReadConfig.gnApiGnUrl = lookup(prop, "gn.api.genomenexus.url");
+            ReadConfig.gnApiGnSNPUrl = lookup(prop, "gn.api.genomenexus.dbsnp.url");
 
         } catch (Exception ex) {
-            log.error("[CONFIG] Error in Reading application.properties");
+            log.error("[CONFIG] Error in Reading application.properties: " + ex.getMessage());
             ex.printStackTrace();
         }
+    }
+
+    /**
+     * Environment variable name for a property key, following Spring Boot's
+     * convention: upper case, with '.' and '-' replaced by '_'
+     * (e.g. blast_para_threads -> BLAST_PARA_THREADS,
+     * gn.api.ensembl.url -> GN_API_ENSEMBL_URL).
+     */
+    static String envName(String key) {
+        return key.toUpperCase(Locale.ROOT).replace('.', '_').replace('-', '_');
+    }
+
+    /**
+     * Resolve a setting, highest precedence first:
+     * 1. Java system property with the same key (-Dblast_para_threads=4)
+     * 2. Environment variable named by envName(key) (BLAST_PARA_THREADS=4)
+     * 3. application-local.properties / application.properties on the classpath
+     *
+     * This matches how Spring Boot resolves its own settings (spring.*,
+     * server.*), so the whole app can be configured the same way, e.g. from a
+     * Kubernetes ConfigMap.
+     */
+    static String lookup(Properties prop, String key) {
+        String value = System.getProperty(key);
+        String source = "system property";
+        if (value == null) {
+            value = System.getenv(envName(key));
+            source = "environment variable " + envName(key);
+        }
+        if (value == null) {
+            value = prop.getProperty(key);
+            source = null;
+        }
+        if (value == null) {
+            throw new IllegalStateException("Missing required setting '" + key + "' (set it in application.properties or as "
+                    + envName(key) + ")");
+        }
+        if (source != null) {
+            log.info("[CONFIG] " + key + " overridden by " + source);
+        }
+        return value.trim();
     }
 
     /**
