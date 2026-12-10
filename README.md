@@ -70,6 +70,27 @@ http://<host>:8081/swagger-ui.html
 http://<host>:8082/swagger-ui.html
 ```
 
+## Configuration
+
+Every setting in `pdb-alignment-web/src/main/resources/application.properties`
+can be overridden at runtime with an environment variable, no rebuild
+needed. The variable name is the key in upper case with `.` and `-`
+replaced by `_`:
+
+| Setting | Environment variable |
+|---|---|
+| `spring.datasource.url` | `SPRING_DATASOURCE_URL` |
+| `spring.datasource.username` | `SPRING_DATASOURCE_USERNAME` |
+| `spring.datasource.password` | `SPRING_DATASOURCE_PASSWORD` |
+| `blast_para_threads` | `BLAST_PARA_THREADS` |
+| `workspace` / `uploaddir` | `WORKSPACE` / `UPLOADDIR` |
+| `gn.api.genomenexus.url` | `GN_API_GENOMENEXUS_URL` |
+
+The DB username and password defaults (`cbio`/`cbio`) only suit the local
+Compose database; set the two `SPRING_DATASOURCE_*` variables from a secret
+anywhere else. A `-Dkey=value` JVM option also works and takes precedence
+over the environment.
+
 ## Starting it again later
 
 Once you've done the steps above once, you don't repeat them - from the same
