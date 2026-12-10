@@ -13,7 +13,9 @@ COPY pdb-alignment-web pdb-alignment-web
 
 # Same self-signed cert the README used to have you generate by hand; baked
 # into the jar at build time since pdb-alignment-web loads it from the
-# classpath (server.ssl.key-store: classpath:keystore.p12).
+# classpath (server.ssl.key-store: classpath:keystore.p12). Only used with
+# the "https" Spring profile (application-https.properties); by default the
+# app serves plain HTTP on 8080.
 RUN keytool -genkeypair -alias tomcat -storetype PKCS12 -keyalg RSA -keysize 2048 \
     -keystore pdb-alignment-web/src/main/resources/keystore.p12 \
     -storepass 123456 -keypass 123456 -validity 3650 \
@@ -61,5 +63,5 @@ COPY --from=build /out/pdb-alignment-web.jar /app/pdb-alignment-web.jar
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-EXPOSE 8081 8082 5443
+EXPOSE 8080 8081 8082 5443
 ENTRYPOINT ["/entrypoint.sh"]
